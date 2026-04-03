@@ -1,0 +1,50 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "SDKVersion": 2,
+  "Author": "Example Author",
+  "CodePath": "windows-sound-monitor.exe",
+  "CodePathWin": "windows-sound-monitor.exe",
+  "Description": "Shows current volume and mute state of a Windows audio endpoint.",
+  "Name": "Windows Sound Monitor",
+  "Icon": "assets/plugin/icon",
+  "URL": "https://example.com/windows-sound-monitor",
+  "Version": "0.6.0.0",
+  "Software": {
+    "MinimumVersion": "6.6"
+  },
+  "OS": [
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    }
+  ],
+  "UUID": "com.example.windowssoundmonitor",
+  "Category": "Windows",
+  "CategoryIcon": "assets/plugin/icon",
+  "Actions": [
+    {
+      "Icon": "assets/actions/volume/icon",
+      "Name": "Endpoint Volume",
+      "UUID": "com.example.windowssoundmonitor.endpointvolume",
+      "Tooltip": "Shows current volume and mute state of a Windows audio endpoint",
+      "PropertyInspectorPath": "propertyinspector/index.html",
+      "SupportedInMultiActions": false,
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/actions/volume/icon",
+          "Name": "Default",
+          "Title": "",
+          "ShowTitle": true,
+          "TitleColor": "#FFFFFF",
+          "TitleAlignment": "bottom",
+          "FontStyle": "Regular",
+          "FontSize": 14,
+          "FontUnderline": false
+        }
+      ]
+    }
+  ]
+}

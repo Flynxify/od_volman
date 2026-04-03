@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Windows Sound Monitor</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root { color-scheme: dark; --bg:#0f172a; --panel:#111827; --muted:#94a3b8; --text:#e2e8f0; --accent:#22c55e; --border:#334155; }
+    body { margin:0; font-family:Segoe UI, Arial, sans-serif; background:var(--bg); color:var(--text); padding:16px; }
+    .wrap { display:grid; gap:14px; }
+    .card { background:var(--panel); border:1px solid var(--border); border-radius:12px; padding:14px; }
+    label { display:grid; gap:6px; margin-bottom:12px; font-size:12px; color:var(--muted); }
+    input[type="text"], select, input[type="number"], input[type="color"] { width:100%; box-sizing:border-box; border-radius:10px; border:1px solid var(--border); background:#020617; color:var(--text); padding:10px 12px; font-size:13px; }
+    input[type="color"] { padding:4px; height:40px; }
+    .row { display:flex; align-items:center; gap:10px; margin-bottom:10px; }
+    .grid-two { display:grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap:10px; }
+    .actions { display:flex; gap:10px; margin-top:12px; }
+    button { background:var(--accent); color:#052e16; border:0; border-radius:10px; padding:10px 12px; font-weight:700; cursor:pointer; }
+    button.secondary { background:#1e293b; color:var(--text); border:1px solid var(--border); }
+    .status { color:var(--muted); font-size:12px; line-height:1.5; white-space:pre-wrap; }
+    .warning { background:rgba(250,204,21,.12); color:#fde68a; border:1px solid rgba(250,204,21,.25); border-radius:10px; padding:10px 12px; font-size:12px; line-height:1.5; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card"><h1>Windows Sound Monitor</h1><div class="status">Saubere Full-ZIP mit wiederhergestellten Farben und getrennten Fill-Styles.</div></div>
+    <div class="card">
+      <label>Device flow<select id="deviceFlow"><option value="render">Playback output</option><option value="capture">Recording input / microphone</option></select></label>
+      <label>Device<select id="deviceId"></select></label>
+      <label>Click behavior<select id="clickBehavior"><option value="toggle_mute">Mute / Unmute</option><option value="set_default_output">Set selected output device as default</option></select></label>
+      <div id="policyWarning" class="warning" style="display:none; margin-bottom:12px;"></div>
+      <label>Optional label<input id="label" type="text" placeholder="e.g. Speakers" /></label>
+      <div class="row"><input id="followDefault" type="checkbox" checked /><span>Follow current default device for this flow</span></div>
+      <div class="row"><input id="showBars" type="checkbox" checked /><span>Show visualization</span></div>
+      <label>Visualization style<select id="visualizationStyle"><option value="bars">Classic bars</option><option value="fill_lines">Horizontal fill lines</option><option value="vertical_lines">Vertical fill lines</option></select></label>
+      <div class="row"><input id="showDeviceLabel" type="checkbox" checked /><span>Show device label</span></div>
+      <div class="row"><input id="showPercent" type="checkbox" checked /><span>Show percentage</span></div>
+      <div class="row"><input id="showStatus" type="checkbox" checked /><span>Show status text</span></div>
+      <div class="row"><input id="showActionHint" type="checkbox" checked /><span>Show action hint text</span></div>
+      <div class="grid-two">
+        <label>Device label font size<input id="deviceLabelFontSize" type="number" min="4" max="32" value="7" /></label>
+        <label>Device label position<select id="deviceLabelPosition"><option value="top">Top</option><option value="middle">Middle</option><option value="bottom">Bottom</option></select></label>
+        <label>Percent font size<input id="percentFontSize" type="number" min="4" max="32" value="18" /></label>
+        <label>Percent position<select id="percentPosition"><option value="top">Top</option><option value="middle" selected>Middle</option><option value="bottom">Bottom</option></select></label>
+        <label>Status font size<input id="statusFontSize" type="number" min="4" max="32" value="6" /></label>
+        <label>Status position<select id="statusPosition"><option value="top">Top</option><option value="middle">Middle</option><option value="bottom" selected>Bottom</option></select></label>
+        <label>Action hint font size<input id="actionHintFontSize" type="number" min="4" max="32" value="5" /></label>
+        <label>Action hint position<select id="actionHintPosition"><option value="top">Top</option><option value="middle">Middle</option><option value="bottom" selected>Bottom</option></select></label>
+      </div>
+      <div class="row"><input id="showMutedBorder" type="checkbox" /><span>Show colored border while muted</span></div>
+      <label>Muted border color<input id="mutedBorderColor" type="color" value="#ef4444" /></label>
+      <div class="grid-two">
+        <label>Background: default + muted<input id="bgDefaultMuted" type="color" value="#7f1d1d" /></label>
+        <label>Background: default + unmuted<input id="bgDefaultUnmuted" type="color" value="#0f3d2e" /></label>
+        <label>Background: non-default + muted<input id="bgNondefaultMuted" type="color" value="#3f3f46" /></label>
+        <label>Background: non-default + unmuted<input id="bgNondefaultUnmuted" type="color" value="#0f172a" /></label>
+      </div>
+      <div class="actions"><button id="saveBtn">Save</button><button id="refreshBtn" class="secondary" type="button">Refresh devices</button></div>
+    </div>
+    <div class="card"><div id="liveState" class="status">No live data yet.</div></div>
+  </div>
+  <script>
+    const DEFAULT_SENTINEL = "__DEFAULT_ENDPOINT__";
+    const DEFAULT_ACTION = "com.example.windowssoundmonitor.endpointvolume";
+    let ws = null, port = null, uuid = null, registerEvent = "registerPropertyInspector", action = DEFAULT_ACTION;
+    let allDevices = [];
+    const $ = (id) => document.getElementById(id);
+    function getCurrentFlow() { return $("deviceFlow").value || "render"; }
+    function getFilteredDevices() { return allDevices.filter(d => d.flow === getCurrentFlow()); }
+    function num(id, fallback) { const v = parseInt($(id).value, 10); return Number.isFinite(v) ? v : fallback; }
+    function getSettings() {
+      const selectedDevice = $("deviceId").value || DEFAULT_SENTINEL;
+      return {
+        device_id: selectedDevice,
+        device_flow: getCurrentFlow(),
+        label: $("label").value.trim(),
+        show_bars: $("showBars").checked,
+        show_device_label: $("showDeviceLabel").checked,
+        show_percent: $("showPercent").checked,
+        show_status: $("showStatus").checked,
+        show_action_hint: $("showActionHint").checked,
+        device_label_font_size: num("deviceLabelFontSize", 7),
+        percent_font_size: num("percentFontSize", 18),
+        status_font_size: num("statusFontSize", 6),
+        action_hint_font_size: num("actionHintFontSize", 5),
+        device_label_position: $("deviceLabelPosition").value,
+        percent_position: $("percentPosition").value,
+        status_position: $("statusPosition").value,
+        action_hint_position: $("actionHintPosition").value,
+        visualization_style: $("visualizationStyle").value,
+        show_muted_border: $("showMutedBorder").checked,
+        muted_border_color: $("mutedBorderColor").value,
+        bg_default_muted: $("bgDefaultMuted").value,
+        bg_default_unmuted: $("bgDefaultUnmuted").value,
+        bg_nondefault_muted: $("bgNondefaultMuted").value,
+        bg_nondefault_unmuted: $("bgNondefaultUnmuted").value,
+        follow_default: selectedDevice === DEFAULT_SENTINEL ? $("followDefault").checked : false,
+        click_behavior: $("clickBehavior").value || "toggle_mute"
+      };
+    }
+    function applySettings(settings = {}) {
+      $("deviceFlow").value = settings.device_flow || "render";
+      $("label").value = settings.label || "";
+      $("showBars").checked = settings.show_bars !== false;
+      $("showDeviceLabel").checked = settings.show_device_label !== false;
+      $("showPercent").checked = settings.show_percent !== false;
+      $("showStatus").checked = settings.show_status !== false;
+      $("showActionHint").checked = settings.show_action_hint !== false;
+      $("deviceLabelFontSize").value = settings.device_label_font_size ?? 7;
+      $("percentFontSize").value = settings.percent_font_size ?? 18;
+      $("statusFontSize").value = settings.status_font_size ?? 6;
+      $("actionHintFontSize").value = settings.action_hint_font_size ?? 5;
+      $("deviceLabelPosition").value = settings.device_label_position || "top";
+      $("percentPosition").value = settings.percent_position || "middle";
+      $("statusPosition").value = settings.status_position || "bottom";
+      $("actionHintPosition").value = settings.action_hint_position || "bottom";
+      $("visualizationStyle").value = settings.visualization_style || "bars";
+      $("showMutedBorder").checked = settings.show_muted_border === true;
+      $("mutedBorderColor").value = settings.muted_border_color || "#ef4444";
+      $("bgDefaultMuted").value = settings.bg_default_muted || "#7f1d1d";
+      $("bgDefaultUnmuted").value = settings.bg_default_unmuted || "#0f3d2e";
+      $("bgNondefaultMuted").value = settings.bg_nondefault_muted || "#3f3f46";
+      $("bgNondefaultUnmuted").value = settings.bg_nondefault_unmuted || "#0f172a";
+      $("followDefault").checked = settings.follow_default !== false;
+      $("clickBehavior").value = settings.click_behavior || "toggle_mute";
+      renderDeviceOptions();
+      if (settings.device_id) $("deviceId").value = settings.device_id;
+      syncUi();
+    }
+    function renderDeviceOptions() {
+      const devices = getFilteredDevices();
+      const select = $("deviceId");
+      const current = select.value || DEFAULT_SENTINEL;
+      select.innerHTML = "";
+      const defaultOpt = document.createElement("option");
+      defaultOpt.value = DEFAULT_SENTINEL;
+      defaultOpt.textContent = getCurrentFlow() === "render" ? "Default playback output" : "Default recording input";
+      select.appendChild(defaultOpt);
+      for (const device of devices) {
+        const opt = document.createElement("option");
+        opt.value = device.id;
+        opt.textContent = device.is_default ? `${device.name} (Default)` : device.name;
+        select.appendChild(opt);
+      }
+      if ([...select.options].some(o => o.value === current)) select.value = current; else select.value = DEFAULT_SENTINEL;
+    }
+    function syncUi() {
+      const flow = getCurrentFlow();
+      const clickBehavior = $("clickBehavior").value;
+      const selectedDevice = $("deviceId").value || DEFAULT_SENTINEL;
+      let warning = "";
+      if (clickBehavior === "set_default_output" && flow === "capture") warning = "Setting the default output only works for playback output devices. Capture / microphone endpoints fall back to mute toggle behavior.";
+      else if (clickBehavior === "set_default_output") warning = "This mode uses an undocumented Windows interface to switch the default output device.";
+      $("policyWarning").textContent = warning;
+      $("policyWarning").style.display = warning ? "block" : "none";
+      if (selectedDevice !== DEFAULT_SENTINEL) { $("followDefault").checked = false; $("followDefault").disabled = true; } else { $("followDefault").disabled = false; }
+    }
+    function setLiveState(snapshot) {
+      if (!snapshot) return;
+      $("liveState").textContent = `Device: ${snapshot.name}
+Flow: ${snapshot.flow}
+Volume: ${snapshot.percent}%
+Muted: ${snapshot.muted ? 'Yes' : 'No'}
+Default: ${snapshot.isDefault ? 'Yes' : 'No'}
+Device ID: ${snapshot.deviceId}`;
+    }
+    function send(obj) { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj)); }
+    function sendToPlugin(payload) { send({ event: "sendToPlugin", action, context: uuid, payload }); }
+    function requestInit() { sendToPlugin({ type: "requestInit" }); }
+    function refreshDevices() { sendToPlugin({ type: "refreshDevices" }); }
+    function saveSettings() { sendToPlugin({ type: "saveSettings", settings: getSettings() }); }
+    function attachConnection(inPort, inUUID, inRegisterEvent, inAction) {
+      port = inPort; uuid = inUUID; registerEvent = inRegisterEvent || "registerPropertyInspector"; action = inAction || DEFAULT_ACTION;
+      ws = new WebSocket(`ws://127.0.0.1:${port}`);
+      ws.addEventListener("open", () => { send({ event: registerEvent, uuid }); requestInit(); });
+      ws.addEventListener("message", (ev) => {
+        const msg = JSON.parse(ev.data);
+        if (msg.event === "sendToPropertyInspector" && msg.context === uuid) {
+          const payload = msg.payload || {};
+          if (payload.type === "init") { allDevices = payload.devices || []; renderDeviceOptions(); applySettings(payload.settings || {}); }
+          if (payload.type === "deviceList") { allDevices = payload.devices || []; renderDeviceOptions(); syncUi(); }
+          if (payload.type === "currentState") { setLiveState(payload.snapshot); }
+        }
+      });
+    }
+    window.connectElgatoStreamDeckSocket = function (inPort, inUUID, inRegisterEvent, inInfo, inActionInfo) {
+      let parsedAction = DEFAULT_ACTION;
+      try { const parsed = JSON.parse(inActionInfo || "{}"); parsedAction = parsed.action || parsedAction; } catch {}
+      attachConnection(inPort, inUUID, inRegisterEvent, parsedAction);
+    };
+    const qs = new URLSearchParams(location.search);
+    if (qs.get("port") && qs.get("uuid")) attachConnection(qs.get("port"), qs.get("uuid"), qs.get("registerEvent") || "registerPropertyInspector", qs.get("action") || DEFAULT_ACTION);
+    $("deviceFlow").addEventListener("change", () => { renderDeviceOptions(); syncUi(); });
+    $("deviceId").addEventListener("change", syncUi);
+    $("followDefault").addEventListener("change", () => { if ($("followDefault").checked) $("deviceId").value = DEFAULT_SENTINEL; syncUi(); });
+    $("clickBehavior").addEventListener("change", syncUi);
+    $("saveBtn").addEventListener("click", saveSettings);
+    $("refreshBtn").addEventListener("click", refreshDevices);
+  </script>
+</body>
+</html>
