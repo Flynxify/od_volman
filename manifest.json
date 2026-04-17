@@ -5,10 +5,10 @@
   "CodePath": "windows-sound-monitor.exe",
   "CodePathWin": "windows-sound-monitor.exe",
   "Description": "Shows current volume and mute state of a Windows audio endpoint.",
-  "Name": "Windows Sound Monitor",
+  "Name": "Windows Sound Monitor V2",
   "Icon": "assets/plugin/icon",
   "URL": "https://example.com/windows-sound-monitor",
-  "Version": "0.6.0.0",
+  "Version": "0.6.2.0",
   "Software": {
     "MinimumVersion": "6.6"
   },
@@ -18,14 +18,14 @@
       "MinimumVersion": "10"
     }
   ],
-  "UUID": "com.example.windowssoundmonitor",
-  "Category": "Windows",
+  "UUID": "com.example.windowssoundmonitor.v2",
+  "Category": "Device Volume",
   "CategoryIcon": "assets/plugin/icon",
   "Actions": [
     {
       "Icon": "assets/actions/volume/icon",
       "Name": "Endpoint Volume",
-      "UUID": "com.example.windowssoundmonitor.endpointvolume",
+      "UUID": "com.example.windowssoundmonitor.v2.endpointvolume",
       "Tooltip": "Shows current volume and mute state of a Windows audio endpoint",
       "PropertyInspectorPath": "propertyinspector/index.html",
       "SupportedInMultiActions": false,
@@ -37,7 +37,34 @@
           "Image": "assets/actions/volume/icon",
           "Name": "Default",
           "Title": "",
-          "ShowTitle": true,
+          "ShowTitle": false,
+          "TitleColor": "#FFFFFF",
+          "TitleAlignment": "bottom",
+          "FontStyle": "Regular",
+          "FontSize": 14,
+          "FontUnderline": false
+        }
+      ]
+    },
+    {
+      "Icon": "assets/actions/volume/icon",
+      "Name": "Encoder Volume",
+      "UUID": "com.example.windowssoundmonitor.v2.encodervolume",
+      "Tooltip": "Rotate encoder to change volume, press encoder to run the selected action",
+      "PropertyInspectorPath": "propertyinspector/encoder.html",
+      "SupportedInMultiActions": false,
+      "Controllers": [
+        "Encoder"
+      ],
+      "Encoder": {
+        "layout": "$A1"
+      },
+      "States": [
+        {
+          "Image": "assets/actions/volume/icon",
+          "Name": "Default",
+          "Title": "",
+          "ShowTitle": false,
           "TitleColor": "#FFFFFF",
           "TitleAlignment": "bottom",
           "FontStyle": "Regular",

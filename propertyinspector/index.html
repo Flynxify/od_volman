@@ -47,13 +47,13 @@
         <label>Action hint font size<input id="actionHintFontSize" type="number" min="4" max="32" value="5" /></label>
         <label>Action hint position<select id="actionHintPosition"><option value="top">Top</option><option value="middle">Middle</option><option value="bottom" selected>Bottom</option></select></label>
       </div>
-      <div class="row"><input id="showMutedBorder" type="checkbox" /><span>Show colored border while muted</span></div>
-      <label>Muted border color<input id="mutedBorderColor" type="color" value="#ef4444" /></label>
-      <div class="grid-two">
-        <label>Background: default + muted<input id="bgDefaultMuted" type="color" value="#7f1d1d" /></label>
-        <label>Background: default + unmuted<input id="bgDefaultUnmuted" type="color" value="#0f3d2e" /></label>
-        <label>Background: non-default + muted<input id="bgNondefaultMuted" type="color" value="#3f3f46" /></label>
-        <label>Background: non-default + unmuted<input id="bgNondefaultUnmuted" type="color" value="#0f172a" /></label>
+        <div class="grid-two">
+          <label>Background<input id="backgroundColor" type="color" value="#0f172a" /></label>
+          <label>Visualizer (normal)<input id="visualColorNormal" type="color" value="#22c55e" /></label>
+          <label>Visualizer (muted)<input id="visualColorMuted" type="color" value="#ef4444" /></label>
+          <label>Default border<input id="defaultBorderColor" type="color" value="#3b82f6" /></label>
+        </div>
+        <div class="row"><input id="showDefaultBorder" type="checkbox" /><span>Highlight default device</span></div>
       </div>
       <div class="actions"><button id="saveBtn">Save</button><button id="refreshBtn" class="secondary" type="button">Refresh devices</button></div>
     </div>
@@ -61,7 +61,7 @@
   </div>
   <script>
     const DEFAULT_SENTINEL = "__DEFAULT_ENDPOINT__";
-    const DEFAULT_ACTION = "com.example.windowssoundmonitor.endpointvolume";
+    const DEFAULT_ACTION = "com.example.windowssoundmonitor.v2.endpointvolume";
     let ws = null, port = null, uuid = null, registerEvent = "registerPropertyInspector", action = DEFAULT_ACTION;
     let allDevices = [];
     const $ = (id) => document.getElementById(id);
@@ -88,12 +88,11 @@
         status_position: $("statusPosition").value,
         action_hint_position: $("actionHintPosition").value,
         visualization_style: $("visualizationStyle").value,
-        show_muted_border: $("showMutedBorder").checked,
-        muted_border_color: $("mutedBorderColor").value,
-        bg_default_muted: $("bgDefaultMuted").value,
-        bg_default_unmuted: $("bgDefaultUnmuted").value,
-        bg_nondefault_muted: $("bgNondefaultMuted").value,
-        bg_nondefault_unmuted: $("bgNondefaultUnmuted").value,
+        background_color: $("backgroundColor").value,
+        visual_color_normal: $("visualColorNormal").value,
+        visual_color_muted: $("visualColorMuted").value,
+        default_border_color: $("defaultBorderColor").value,
+        show_default_border: $("showDefaultBorder").checked,
         follow_default: selectedDevice === DEFAULT_SENTINEL ? $("followDefault").checked : false,
         click_behavior: $("clickBehavior").value || "toggle_mute"
       };
@@ -115,12 +114,11 @@
       $("statusPosition").value = settings.status_position || "bottom";
       $("actionHintPosition").value = settings.action_hint_position || "bottom";
       $("visualizationStyle").value = settings.visualization_style || "bars";
-      $("showMutedBorder").checked = settings.show_muted_border === true;
-      $("mutedBorderColor").value = settings.muted_border_color || "#ef4444";
-      $("bgDefaultMuted").value = settings.bg_default_muted || "#7f1d1d";
-      $("bgDefaultUnmuted").value = settings.bg_default_unmuted || "#0f3d2e";
-      $("bgNondefaultMuted").value = settings.bg_nondefault_muted || "#3f3f46";
-      $("bgNondefaultUnmuted").value = settings.bg_nondefault_unmuted || "#0f172a";
+        $("backgroundColor").value = settings.background_color || "#0f172a";
+    $("visualColorNormal").value = settings.visual_color_normal || "#22c55e";
+    $("visualColorMuted").value = settings.visual_color_muted || "#ef4444";
+    $("defaultBorderColor").value = settings.default_border_color || "#3b82f6";
+    $("showDefaultBorder").checked = settings.show_default_border === true;
       $("followDefault").checked = settings.follow_default !== false;
       $("clickBehavior").value = settings.click_behavior || "toggle_mute";
       renderDeviceOptions();
@@ -155,15 +153,21 @@
       $("policyWarning").style.display = warning ? "block" : "none";
       if (selectedDevice !== DEFAULT_SENTINEL) { $("followDefault").checked = false; $("followDefault").disabled = true; } else { $("followDefault").disabled = false; }
     }
-    function setLiveState(snapshot) {
-      if (!snapshot) return;
-      $("liveState").textContent = `Device: ${snapshot.name}
-Flow: ${snapshot.flow}
-Volume: ${snapshot.percent}%
-Muted: ${snapshot.muted ? 'Yes' : 'No'}
-Default: ${snapshot.isDefault ? 'Yes' : 'No'}
-Device ID: ${snapshot.deviceId}`;
-    }
+
+	function setLiveState(snapshot) {
+	  if (!snapshot) {
+		$("liveState").textContent = "No live data available.";
+		return;
+	  }
+
+	  $("liveState").textContent = `Device: ${snapshot.name}
+	Flow: ${snapshot.flow}
+	Volume: ${snapshot.percent}%
+	Muted: ${snapshot.muted ? 'Yes' : 'No'}
+	Default: ${snapshot.isDefault ? 'Yes' : 'No'}
+	Device ID: ${snapshot.deviceId}`;
+	}
+
     function send(obj) { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj)); }
     function sendToPlugin(payload) { send({ event: "sendToPlugin", action, context: uuid, payload }); }
     function requestInit() { sendToPlugin({ type: "requestInit" }); }
@@ -182,6 +186,15 @@ Device ID: ${snapshot.deviceId}`;
           if (payload.type === "currentState") { setLiveState(payload.snapshot); }
         }
       });
+	  
+		ws.addEventListener("close", () => {
+		  $("liveState").textContent = "Property Inspector connection closed.";
+		});
+
+		ws.addEventListener("error", () => {
+		  $("liveState").textContent = "Property Inspector connection error.";
+		})
+
     }
     window.connectElgatoStreamDeckSocket = function (inPort, inUUID, inRegisterEvent, inInfo, inActionInfo) {
       let parsedAction = DEFAULT_ACTION;
